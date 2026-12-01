@@ -5,7 +5,8 @@
 #
 # Источник этого файла — packaging/public-ci/release.yml в sethosint/tolk; сюда его кладёт tools/publish_site.py.
 # Запуск: сам раз в 30 минут смотрит release/request.json в main закрытого репозитория — версии ещё нет в релизах → выпуск;
-# или Actions → «Выпуск Tolk AI» → Run workflow.
+# сразу после слияния запроса — из sethosint/tolk (release-kick.yml); или Actions → «Выпуск Tolk AI» → Run workflow.
+# После Windows и после каждой сборки Mac/Linux стучится в магазин (/release/ping) — бот сразу пишет владельцу, что готово.
 # Секреты здесь (Settings → Secrets and variables → Actions), один раз:
 #   SELLER_PRIVATE_KEY — содержимое seller/private_key.txt (gh secret set SELLER_PRIVATE_KEY -R sethosint/tolk-releases < seller/private_key.txt)
 #   RELEASES_TOKEN     — токен GitHub владельца с доступом к sethosint/tolk (gh auth token | gh secret set RELEASES_TOKEN -R sethosint/tolk-releases)
@@ -120,6 +121,15 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
           "sha=$(git rev-parse HEAD)" | Out-File -Append -FilePath $env:GITHUB_OUTPUT -Encoding utf8
+      - name: Магазину — «готово» (бот сразу пишет владельцу, что уже можно скачать)
+        if: success()
+        continue-on-error: true
+        shell: bash
+        run: |
+          for i in 1 2 3; do
+            r=$(curl -sS -m 40 -X POST -H "content-type: application/json" -d '{"v":"${{ needs.check.outputs.version }}"}' https://tolk-shop.app/release/ping || true)
+            echo "$r"; case "$r" in *later*) sleep 15;; *) break;; esac
+          done
 
   # архивы расширения для каталогов браузеров — в тот же релиз
   extensions:
@@ -176,3 +186,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: gh release upload "v${{ needs.check.outputs.version }}" dist/Tolk-* -R sethosint/tolk-releases --clobber
+      - name: Магазину — «готово» (бот сразу пишет владельцу, что уже можно скачать)
+        if: success()
+        continue-on-error: true
+        shell: bash
+        run: |
+          for i in 1 2 3; do
+            r=$(curl -sS -m 40 -X POST -H "content-type: application/json" -d '{"v":"${{ needs.check.outputs.version }}"}' https://tolk-shop.app/release/ping || true)
+            echo "$r"; case "$r" in *later*) sleep 15;; *) break;; esac
+          done
